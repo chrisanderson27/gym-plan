@@ -10,3 +10,4 @@ test-results/
 coverage/
 dev-dist/
 /.agents/
+/.claude/skills/

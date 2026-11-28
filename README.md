@@ -26,5 +26,4 @@ npm run test:e2e     # builds, serves :4173 via vite preview, runs the webkit pr
 Settings → Import merges a backup into the device: the file's rows win on a clash, rows only on the
 device are never deleted, and settings come from the file only when it is newer.
 
-Spec: PRD 1 lives in Chris's wiki at `.planning/gym-plan/prds/prd-1-gym-plan-mvp.md` (with the research
-behind it in `.planning/gym-plan/research/`).
+Spec: PRD 1 and the research behind it live in the private gym-plan-hq repo, under `.planning/gym-plan/`.
