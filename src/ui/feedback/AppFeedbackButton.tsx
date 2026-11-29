@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { appFeedbackStorage, buildAppFeedback, flushQueue, submitAppFeedback } from '../../data/appFeedback';
+import { appFeedbackStorage, buildAppFeedback, flushQueue, submitAppFeedback, type AppFeedbackRejection } from '../../data/appFeedback';
 import type { AuthUser } from '../../sync/auth';
 import { supabase } from '../../sync/client';
 import { FeedbackIcon } from '../icons';
@@ -9,10 +9,16 @@ import { appFeedbackState } from './appFeedbackState';
 declare const __APP_VERSION__: string;
 const version = typeof __APP_VERSION__ === 'undefined' ? 'dev' : __APP_VERSION__;
 
-function errorMessage({ rejected, auth }: { rejected: string; auth?: boolean }) {
-  if (auth || rejected === '42501') return "Couldn't send. Sign in again and retry.";
-  if (rejected === 'storage') return "Couldn't save offline. Your text is kept. Try again later.";
-  return `Couldn't send (${rejected}). Your text is kept. Try again later.`;
+function errorMessage(result: AppFeedbackRejection) {
+  switch (result.rejected) {
+    case 'auth':
+    case 'permission':
+      return "Couldn't send. Sign in again and retry.";
+    case 'storage':
+      return "Couldn't save offline. Your text is kept. Try again later.";
+    case 'server':
+      return `Couldn't send (${result.code}). Your text is kept. Try again later.`;
+  }
 }
 
 export function AppFeedbackButton({ user }: { user: AuthUser }) {

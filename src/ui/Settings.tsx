@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { EXERCISES, exerciseById } from '../content';
 import { EQUIPMENT_PREFS } from '../content/equipment-prefs';
-import { appFeedbackStorage, readParked } from '../data/appFeedback';
+import { appFeedbackStorage, canSendAppFeedback, readParked, subscribeParkedFeedback } from '../data/appFeedback';
 import { buildExport, ImportError, importExport, markBackedUp, parseExport } from '../data/backup';
 import { db } from '../data/db';
 import { setNotAtMyGym } from '../data/lift';
@@ -32,9 +32,19 @@ export function SettingsScreen({ settings }: { settings: SettingsRow }) {
   const [showPool, setShowPool] = useState(false);
   const [excludeOpen, setExcludeOpen] = useState(false);
   const auth = useAuth();
-  const parkedFeedback = isCloudConfigured && auth.status === 'signed-in'
-    ? readParked(appFeedbackStorage()).filter(({ userId }) => userId === auth.user?.id)
-    : [];
+  const feedbackUserId = canSendAppFeedback(auth) ? auth.user?.id : undefined;
+  const [parkedEntries, setParkedEntries] = useState<ReturnType<typeof readParked>>([]);
+  useEffect(() => {
+    if (!feedbackUserId) {
+      setParkedEntries([]);
+      return;
+    }
+    const refresh = () => setParkedEntries(readParked(appFeedbackStorage()));
+    const unsubscribe = subscribeParkedFeedback(refresh);
+    refresh();
+    return unsubscribe;
+  }, [feedbackUserId]);
+  const parkedFeedback = parkedEntries.filter(({ userId }) => userId === feedbackUserId);
   async function copyUnsentFeedback() {
     try {
       await navigator.clipboard.writeText(parkedFeedback.map(({ row }) => row.body).join('\n\n---\n\n'));

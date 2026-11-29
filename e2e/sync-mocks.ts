@@ -17,7 +17,7 @@ export function syncServer() {
 
   const feedback: {
     posts: { body: Record<string, unknown>; prefer: string }[];
-    mode: 'ok' | 'offline' | 'reject401' | 'conflict';
+    mode: 'ok' | 'offline' | 'reject401' | 'reject403' | 'conflict';
   } = { posts: [], mode: 'ok' };
   return { rows, pushes, feedback, rejectPush: false, rejectDelete: false, deleteCalls: 0 };
 }
@@ -70,6 +70,8 @@ export async function mockRest(page: Page, server: ReturnType<typeof syncServer>
         await route.abort('internetdisconnected');
       } else if (feedback.mode === 'reject401') {
         await route.fulfill({ status: 401, headers, json: { code: 'PGRST301', message: 'JWT expired' } });
+      } else if (feedback.mode === 'reject403') {
+        await route.fulfill({ status: 403, headers, json: { code: '42501', message: 'Permission denied' } });
       } else if (feedback.mode === 'conflict') {
         await route.fulfill({ status: 409, headers, json: { code: '23505' } });
       } else {

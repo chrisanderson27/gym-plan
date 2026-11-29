@@ -246,16 +246,37 @@ test('app-feedback draft survives backdrop dismissal and clears on Cancel', asyn
   await expect(page.getByTestId('app-feedback-kind-idea')).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('app-feedback rejected send keeps the draft and shows an auth error', async ({ page }) => {
+test('Settings updates when an offline feedback entry is parked', async ({ page }) => {
   const server = await signedIn(page);
-  server.feedback.mode = 'reject401';
-  await fab(page).click();
-  await feedbackText(page).fill('Keep me');
-  await send(page).click();
-  const dialog = page.getByRole('dialog', { name: 'Send feedback' });
-  await expect(dialog.getByRole('alert')).toHaveText("Couldn't send. Sign in again and retry.");
-  await expect(feedbackText(page)).toHaveValue('Keep me');
+  server.feedback.mode = 'reject403';
+  await page.goto('./#/settings');
+  await page.getByText('Developer', { exact: true }).click();
+  const parked = page.getByTestId('app-feedback-parked');
+  await expect(parked).toHaveText('Unsent feedback: 0');
+
+  await page.evaluate((userId) => {
+    localStorage.setItem('gym-plan:app-feedback:pending', JSON.stringify([
+      { userId, row: { id: 'queued-feedback', body: 'Kept for copying' } },
+    ]));
+    window.dispatchEvent(new Event('online'));
+  }, profile.user.id);
+  await expect.poll(() => pending(page)).toEqual([]);
+  await expect(parked).toHaveText('Unsent feedback: 1');
+  await expect(page.getByRole('button', { name: 'Copy unsent feedback' })).toBeVisible();
 });
+
+for (const mode of ['reject401', 'reject403'] as const) {
+  test(`app-feedback ${mode} keeps the draft and prompts the user to sign in again`, async ({ page }) => {
+    const server = await signedIn(page);
+    server.feedback.mode = mode;
+    await fab(page).click();
+    await feedbackText(page).fill('Keep me');
+    await send(page).click();
+    const dialog = page.getByRole('dialog', { name: 'Send feedback' });
+    await expect(dialog.getByRole('alert')).toHaveText("Couldn't send. Sign in again and retry.");
+    await expect(feedbackText(page)).toHaveValue('Keep me');
+  });
+}
 
 test('app-feedback duplicate id is treated as sent', async ({ page }) => {
   const server = await signedIn(page);

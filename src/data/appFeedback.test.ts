@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import type { AuthState } from '../sync/auth';
 import {
   buildAppFeedback, canSendAppFeedback, classifySendError, enqueue, flushQueue, readParked, readQueue, submitAppFeedback,
@@ -10,6 +10,8 @@ const entry = (id: string, userId = 'a') => ({ row: row(id), userId });
 const ok = { status: 201, error: null };
 const network = { status: 0, error: { code: '' } };
 const expired = { status: 401, error: { code: 'PGRST301' } };
+const gatewayUnauthorized = { status: 401, error: {} };
+const gatewayTooLarge = { status: 413, error: {} };
 const forbidden = { status: 403, error: { code: '42501' } };
 
 function store() {
@@ -21,14 +23,19 @@ function store() {
   };
 }
 
-function fakeClient(...results: (typeof ok | typeof network | Promise<typeof ok>)[]) {
+type InsertResponse = { status: number; error: Parameters<typeof classifySendError>[0] };
+
+function fakeClient(...results: (InsertResponse | Promise<InsertResponse>)[]) {
   const rows: AppFeedbackRow[] = [];
   const client = {
+    auth: { getSession: async () => ({
+      data: { session: { user: { id: 'a' }, access_token: 'test-access-token' } }, error: null,
+    }) },
     from(table: string) {
       expect(table).toBe('app_feedback');
       return { insert(value: AppFeedbackRow) {
         rows.push(value);
-        return results[rows.length - 1] ?? ok;
+        return { setHeader: () => results[rows.length - 1] ?? ok };
       } };
     },
   } as unknown as AppFeedbackClient;
@@ -53,16 +60,23 @@ it.each([
   ['unavailable', 503, 'queued'],
   ['timeout', 408, 'queued'],
   ['limited', 429, 'queued'],
-  ['expired', 401, { rejected: 'expired', auth: true }],
-  ['PGRST301', 400, { rejected: 'PGRST301', auth: true }],
-  ['42501', 403, { rejected: '42501', auth: false }],
-  ['too_large', 413, { rejected: 'too_large', auth: false }],
-  ['invalid', 400, { rejected: 'invalid', auth: false }],
+  ['expired', 401, { rejected: 'auth' }],
+  ['PGRST301', 400, { rejected: 'auth' }],
+  ['42501', 403, { rejected: 'permission' }],
+  ['too_large', 413, { rejected: 'server', code: 'too_large' }],
+  ['invalid', 400, { rejected: 'server', code: 'invalid' }],
+  [undefined, 401, { rejected: 'auth' }],
+  [undefined, 413, { rejected: 'server', code: '413' }],
+  ['storage', 400, { rejected: 'server', code: 'storage' }],
 ] as const)('classifies code %s at status %s', (code, status, result) => {
   expect(classifySendError(code === null ? null : { code }, status)).toEqual(result);
 });
 
 describe('submitAppFeedback', () => {
+  it('requires a client with session lookup', () => {
+    expectTypeOf<Pick<AppFeedbackClient, 'auth'>>().toMatchTypeOf<{ auth: { getSession: unknown } }>();
+  });
+
   it.each([true, false])('queues once, attempting an insert only if online (%s)', async (online) => {
     const storage = store();
     const { client, rows } = fakeClient(network);
@@ -71,13 +85,14 @@ describe('submitAppFeedback', () => {
     expect(readQueue(storage)).toEqual([entry('1')]);
   });
 
-  it('binds the insert to the matching session and skips it after an account switch', async () => {
-    let currentUser = 'a';
+  it('binds the insert to the matching session and skips it after an account switch or sign-out', async () => {
+    let currentUser: string | null = 'a';
     const headers: string[][] = [];
     const request = Promise.resolve(ok);
     const client = {
       auth: { getSession: async () => ({
-        data: { session: { user: { id: currentUser }, access_token: 'test-access-token' } }, error: null,
+        data: { session: currentUser ? { user: { id: currentUser }, access_token: 'test-access-token' } : null },
+        error: null,
       }) },
       from: () => ({ insert: () => Object.assign(request, {
         setHeader: (name: string, value: string) => { headers.push([name, value]); return request; },
@@ -86,7 +101,9 @@ describe('submitAppFeedback', () => {
     const options = { userId: 'a', storage: store(), online: true };
     expect(await submitAppFeedback(client, row('1'), options)).toBe('sent');
     currentUser = 'b';
-    expect(await submitAppFeedback(client, row('2'), options)).toEqual({ rejected: '401', auth: true });
+    expect(await submitAppFeedback(client, row('2'), options)).toEqual({ rejected: 'auth' });
+    currentUser = null;
+    expect(await submitAppFeedback(client, row('3'), options)).toEqual({ rejected: 'auth' });
     expect(headers).toEqual([['Authorization', 'Bearer test-access-token']]);
   });
 
@@ -108,7 +125,7 @@ describe('flushQueue', () => {
     expect(readParked(storage)).toEqual([entry('keep')]);
   });
 
-  it.each([network, expired])('stops on status $status and leaves both entries pending', async (result) => {
+  it.each([network, expired, gatewayUnauthorized])('stops on status $status and leaves both entries pending', async (result) => {
     const storage = store();
     enqueue(storage, entry('1'));
     enqueue(storage, entry('2'));
@@ -119,11 +136,11 @@ describe('flushQueue', () => {
     expect(readParked(storage)).toEqual([]);
   });
 
-  it('parks a non-auth rejection and continues', async () => {
+  it.each([forbidden, gatewayTooLarge])('parks a $status rejection and continues', async (result) => {
     const storage = store();
     enqueue(storage, entry('1'));
     enqueue(storage, entry('2'));
-    const { client, rows } = fakeClient(forbidden, ok);
+    const { client, rows } = fakeClient(result, ok);
     expect(await flushQueue(client, 'a', storage)).toEqual({ sent: 1, parked: 1, remaining: 0 });
     expect(rows).toEqual([row('1'), row('2')]);
     expect(readParked(storage)).toEqual([entry('1')]);

@@ -9,11 +9,19 @@ export type AppFeedbackRow = Pick<Database['public']['Tables']['app_feedback']['
   'id' | 'kind' | 'body' | 'route' | 'app_version' | 'user_agent' | 'viewport' | 'email'>;
 type QueueEntry = { userId: string; row: AppFeedbackRow };
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
-export type AppFeedbackClient = Pick<SupabaseClient<Database>, 'from'> & Partial<Pick<SupabaseClient<Database>, 'auth'>>;
-type SendResult = 'sent' | 'queued' | { rejected: string; auth: boolean };
+export type AppFeedbackClient = Pick<SupabaseClient<Database>, 'from'> & {
+  auth: Pick<SupabaseClient<Database>['auth'], 'getSession'>;
+};
+export type AppFeedbackRejection =
+  | { rejected: 'auth' }
+  | { rejected: 'permission' }
+  | { rejected: 'storage' }
+  | { rejected: 'server'; code: string };
+type SendResult = 'sent' | 'queued' | AppFeedbackRejection;
 
 const PENDING = 'gym-plan:app-feedback:pending';
 const PARKED = 'gym-plan:app-feedback:parked';
+const parkedChanges = new EventTarget();
 
 export function appFeedbackStorage(): Store | undefined {
   try {
@@ -38,26 +46,23 @@ export function buildAppFeedback({ kind, body, route, user, env }: {
 
 export function classifySendError(error: { code?: string } | null, status: number): SendResult {
   if (!error || error.code === '23505') return 'sent';
-  if (status === 0 || !error.code || status >= 500 || status === 408 || status === 429) return 'queued';
-  if (status === 401 || ['PGRST301', 'PGRST302', 'PGRST303'].includes(error.code)) {
-    return { rejected: error.code || '401', auth: true };
+  if (status === 0 || status >= 500 || status === 408 || status === 429) return 'queued';
+  if (status === 401 || ['PGRST301', 'PGRST302', 'PGRST303'].includes(error.code ?? '')) {
+    return { rejected: 'auth' };
   }
-  return { rejected: error.code || String(status), auth: false };
+  if (error.code === '42501') return { rejected: 'permission' };
+  return { rejected: 'server', code: error.code || String(status) };
 }
 
 async function send(client: AppFeedbackClient, { userId, row }: QueueEntry): Promise<SendResult> {
   try {
     // Bind the request to the verified session even if auth changes while it is in flight.
-    let token: string | undefined;
-    if (client.auth) {
-      const { data, error } = await client.auth.getSession();
-      if (isAuthRetryableFetchError(error)) return 'queued';
-      if (error || data.session?.user.id !== userId) return { rejected: '401', auth: true };
-      token = data.session.access_token;
-    }
-    const request = client.from('app_feedback').insert(row);
-    const { error, status } = await (token ? request.setHeader('Authorization', `Bearer ${token}`) : request);
-    return classifySendError(error, status);
+    const { data, error } = await client.auth.getSession();
+    if (isAuthRetryableFetchError(error)) return 'queued';
+    if (error || data.session?.user.id !== userId) return { rejected: 'auth' };
+    const { error: insertError, status } = await client.from('app_feedback').insert(row)
+      .setHeader('Authorization', `Bearer ${data.session.access_token}`);
+    return classifySendError(insertError, status);
   } catch {
     return 'queued';
   }
@@ -78,6 +83,7 @@ function write(storage: Store | undefined, key: string, entries: QueueEntry[]): 
   if (!storage) return false;
   try {
     storage.setItem(key, JSON.stringify(entries));
+    if (key === PARKED) parkedChanges.dispatchEvent(new Event('change'));
     return true;
   } catch {
     return false;
@@ -87,13 +93,25 @@ function write(storage: Store | undefined, key: string, entries: QueueEntry[]): 
 export const readQueue = (storage: Store | undefined) => read(storage, PENDING);
 export const readParked = (storage: Store | undefined) => read(storage, PARKED);
 
+export function subscribeParkedFeedback(listener: () => void): () => void {
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === PARKED || event.key === null) listener();
+  };
+  parkedChanges.addEventListener('change', listener);
+  globalThis.window?.addEventListener('storage', onStorage);
+  return () => {
+    parkedChanges.removeEventListener('change', listener);
+    globalThis.window?.removeEventListener('storage', onStorage);
+  };
+}
+
 export function enqueue(storage: Store | undefined, entry: QueueEntry): boolean {
   return write(storage, PENDING, [...readQueue(storage), entry]);
 }
 
 export async function submitAppFeedback(client: AppFeedbackClient, row: AppFeedbackRow, { userId, storage, online }: {
   userId: string; storage: Store | undefined; online: boolean;
-}): Promise<'sent' | 'queued' | { rejected: string; auth?: boolean }> {
+}): Promise<SendResult> {
   const entry = { userId, row };
   const result = online === false ? 'queued' : await send(client, entry);
   return result === 'queued' && !enqueue(storage, entry) ? { rejected: 'storage' } : result;
@@ -117,7 +135,7 @@ async function flush(client: AppFeedbackClient, userId: string, storage: Store |
   let parked = 0;
   for (const entry of readQueue(storage).filter((entry) => entry.userId === userId)) {
     const result = await send(client, entry);
-    if (result === 'queued' || (typeof result === 'object' && result.auth)) break;
+    if (result === 'queued' || (typeof result === 'object' && result.rejected === 'auth')) break;
     if (result === 'sent') {
       sent++;
     } else {
