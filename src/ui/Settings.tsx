@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { EXERCISES, exerciseById } from '../content';
 import { EQUIPMENT_PREFS } from '../content/equipment-prefs';
+import { appFeedbackStorage, readParked } from '../data/appFeedback';
 import { buildExport, ImportError, importExport, markBackedUp, parseExport } from '../data/backup';
 import { db } from '../data/db';
 import { setNotAtMyGym } from '../data/lift';
@@ -14,6 +15,7 @@ import { isStandalone } from '../platform/display';
 import { deliverFile, backupFileName } from '../platform/share';
 import { isPersisted } from '../platform/storage';
 import { isCloudConfigured } from '../sync/client';
+import { useAuth } from './auth/useAuth';
 import { FeedbackList } from './feedback/FeedbackList';
 import { ArrowRightIcon, CalendarIcon, ChevronIcon, PersonIcon, PlusIcon, WorkoutsIcon } from './icons';
 import { LIMITS, rangeError } from './limits';
@@ -29,6 +31,18 @@ export function SettingsScreen({ settings }: { settings: SettingsRow }) {
   const [activityError, setActivityError] = useState(false);
   const [showPool, setShowPool] = useState(false);
   const [excludeOpen, setExcludeOpen] = useState(false);
+  const auth = useAuth();
+  const parkedFeedback = isCloudConfigured && auth.status === 'signed-in'
+    ? readParked(appFeedbackStorage()).filter(({ userId }) => userId === auth.user?.id)
+    : [];
+  async function copyUnsentFeedback() {
+    try {
+      await navigator.clipboard.writeText(parkedFeedback.map(({ row }) => row.body).join('\n\n---\n\n'));
+      setMessage('Unsent feedback copied');
+    } catch {
+      setMessage("Couldn't copy unsent feedback");
+    }
+  }
   const overrides = useLiveQuery(() => db.exerciseOverrides.toArray(), []);
   const excluded = (overrides ?? []).filter((row) => row.notAtMyGym);
   const excludedIds = new Set(excluded.map((row) => row.exerciseId));
@@ -207,6 +221,9 @@ export function SettingsScreen({ settings }: { settings: SettingsRow }) {
       <details data-testid="developer">
         <summary>Developer</summary>
         <FeedbackList onMessage={setMessage} />
+        {isCloudConfigured && <p data-testid="app-feedback-parked">Unsent feedback: {parkedFeedback.length}</p>}
+        {parkedFeedback.length > 0 &&
+          <button type="button" onClick={() => void copyUnsentFeedback()}>Copy unsent feedback</button>}
         {message && <p role="status" class="ok">{message}</p>}
         <p>{persisted === true ? 'Storage: persistent' : persisted === false ? 'Storage: best-effort' : 'Storage: unknown'}</p>
         <p>Running as Home Screen app: {isStandalone() ? 'yes' : 'no'}</p>

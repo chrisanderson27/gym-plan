@@ -15,7 +15,11 @@ export function syncServer() {
     return data;
   }
 
-  return { rows, pushes, rejectPush: false, rejectDelete: false, deleteCalls: 0 };
+  const feedback: {
+    posts: { body: Record<string, unknown>; prefer: string }[];
+    mode: 'ok' | 'offline' | 'reject401' | 'conflict';
+  } = { posts: [], mode: 'ok' };
+  return { rows, pushes, feedback, rejectPush: false, rejectDelete: false, deleteCalls: 0 };
 }
 
 export async function mockRest(page: Page, server: ReturnType<typeof syncServer>) {
@@ -57,6 +61,21 @@ export async function mockRest(page: Page, server: ReturnType<typeof syncServer>
         return saved;
       });
       await route.fulfill({ headers, json: accepted });
+      return;
+    }
+
+    if (path === 'app_feedback' && request.method() === 'POST') {
+      const { feedback } = server;
+      if (feedback.mode === 'offline') {
+        await route.abort('internetdisconnected');
+      } else if (feedback.mode === 'reject401') {
+        await route.fulfill({ status: 401, headers, json: { code: 'PGRST301', message: 'JWT expired' } });
+      } else if (feedback.mode === 'conflict') {
+        await route.fulfill({ status: 409, headers, json: { code: '23505' } });
+      } else {
+        feedback.posts.push({ body: request.postDataJSON(), prefer: request.headers().prefer ?? '' });
+        await route.fulfill({ status: 201, headers });
+      }
       return;
     }
 

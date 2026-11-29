@@ -11,6 +11,7 @@ test('keyless builds never show sign-in and only allow self connections', async 
   await expect(page).toHaveURL(/#\/$/);
   await expect(page.getByTestId('hero')).toBeVisible();
   await expect(page.getByText('Continue with Google')).toHaveCount(0);
+  await expect(page.getByTestId('app-feedback')).toHaveCount(0);
   // Reading the DOM attribute decodes HTML entities.
   const policy = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
   expect(policy?.split(';').map((directive) => directive.trim()).find((directive) => directive.startsWith('connect-src ')))

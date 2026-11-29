@@ -223,11 +223,36 @@ html.sheet-lock body { position: fixed; left: 0; right: 0; width: 100%; overflow
 .sheet-actions > button { flex: 1; margin: 0; width: auto; }
 .sheet-cancel { margin: var(--space-2) 0 0; width: 100%; }
 /* Toast for "Feedback saved": fixed, so it never widens the row it was triggered from. */
-.fb-saved {
+.fb-saved, .app-fb-toast {
   position: fixed; left: 50%; bottom: var(--space-4); transform: translateX(-50%); z-index: 8; white-space: nowrap;
   background: var(--color-surface); color: var(--color-success-text); border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-pill); padding: var(--space-2) var(--space-4); box-shadow: var(--shadow-1);
 }
+#app .app-fb-fab {
+  --app-fb-bottom: calc(var(--s-2) + env(safe-area-inset-bottom));
+  position: fixed; right: max(var(--s-2), env(safe-area-inset-right));
+  bottom: calc(var(--app-fb-bottom) + var(--app-fb-update, 0px)); z-index: 8;
+  display: grid; place-items: center;
+  width: var(--tap-compact); height: var(--tap-compact); min-width: var(--tap-compact); min-height: var(--tap-compact);
+  padding: 0; margin: 0; border-radius: 50%;
+  background: var(--color-surface); color: var(--color-text-secondary);
+  border: 1px solid var(--color-border-subtle); box-shadow: var(--shadow-1);
+}
+#app:has(> .tab-bar) .app-fb-fab {
+  --app-fb-bottom: calc(var(--tab-height) + var(--s-2) + env(safe-area-inset-bottom));
+}
+#app:has(.timer-controls) .app-fb-fab {
+  --app-fb-bottom: calc(var(--tap) + 2 * var(--space-2) + var(--s-1) + env(safe-area-inset-bottom));
+}
+#app:has(.mixed-coached .mixed-live-actions) .app-fb-fab {
+  --app-fb-bottom: calc(var(--tap) + max(3px, env(safe-area-inset-bottom)) + var(--s-1));
+}
+#app:has(> .update-bar) .app-fb-fab { --app-fb-update: calc(var(--tap) + 2 * var(--space-3)); }
+#app:has(.sheet-backdrop) .app-fb-fab { display: none; }
+#app:has(.app-fb-fab) .screen:has(+ .tab-bar) {
+  padding-bottom: calc(var(--tab-height) + 2 * var(--s-2) + var(--tap-compact) + env(safe-area-inset-bottom));
+}
+.sheet textarea[data-testid='app-feedback-text'] { width: 100%; resize: none; max-height: 50vh; overflow: auto; }
 .update-bar {
   position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: var(--space-2); align-items: center;
   padding: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));
@@ -431,7 +456,7 @@ summary { min-height: var(--tap); padding: var(--s-2) 0; cursor: pointer; }
 .timer-header { position: absolute; top: calc(var(--s-2) + env(safe-area-inset-top)); right: var(--s-2); }
 .timer-header > .more { color: var(--timer-text); background: var(--timer-control-bg); border-color: var(--timer-control-border); }
 .timer-header > .more:focus-visible { outline-color: var(--timer-focus); }
-.screen:has(+ .tab-bar) .fb-saved { bottom: calc(var(--tab-height) + var(--s-1) + env(safe-area-inset-bottom)); }
+.screen:has(+ .tab-bar) .fb-saved, #app:has(> .tab-bar) .app-fb-toast { bottom: calc(var(--tab-height) + var(--s-1) + env(safe-area-inset-bottom)); }
 .actions { display: flex; gap: var(--s-1); align-items: stretch; }
 .actions > .btn, .actions > button { flex: 1; margin: 0; }
 
@@ -793,6 +818,12 @@ html:has(.training-screen + .tab-bar) {
 .training-screen > .pref-lead { margin-bottom: 24px; }
 .training-screen .pref-top { position: relative; }
 .today-content { display: grid; gap: 20px; min-width: 0; }
+#app:has(> .app-fb-fab) .today-screen .today-content {
+  /* Today cards change with workout state. Keep the feedback column clear across the stack. */
+  padding-right: max(0px, calc(
+    max(var(--s-2), env(safe-area-inset-right)) + var(--tap-compact) + var(--s-1) - (100vw - 100%) / 2
+  ));
+}
 .training-card {
   min-width: 0; margin: 0; padding: 18px;
   border: 1px solid var(--shell-line); border-radius: 17px; background: var(--shell-bg);

@@ -3,7 +3,7 @@ create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions, pg_temp;
 
 select plan(3 + 9 * count(*)::int)
-from pg_catalog.pg_tables where schemaname = 'public';
+from pg_catalog.pg_tables where schemaname = 'public' and tablename not in ('app_feedback','feedback_admins');
 
 insert into auth.users (id, email, aud, role) values
   ('00000000-0000-4000-8000-000000000001', 'rls-a@example.test', 'authenticated', 'authenticated'),
@@ -30,7 +30,7 @@ declare
   row_count bigint;
 begin
   for table_name in
-    select tablename from pg_catalog.pg_tables where schemaname = 'public' order by tablename
+    select tablename from pg_catalog.pg_tables where schemaname = 'public' and tablename not in ('app_feedback','feedback_admins') order by tablename
   loop
     relation := format('public.%I', table_name);
     perform set_config('request.jwt.claims', json_build_object('sub', user_a, 'role', 'authenticated')::text, true);

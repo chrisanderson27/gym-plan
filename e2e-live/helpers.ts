@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { setTimeout } from 'node:timers/promises';
 import { devices, expect, test as base, type APIRequestContext, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { readLocalStack } from '../scripts/supabase-env.mjs';
@@ -149,6 +150,29 @@ export async function serverRows(request: APIRequestContext, token: string, tabl
   });
   expect(response.ok()).toBe(true);
   return await response.json() as { id: string; deleted_at: string | null }[];
+}
+
+export async function appFeedbackRows(request: APIRequestContext, token: string) {
+  const { apiUrl, publishableKey } = stack();
+  const response = await request.get(`${apiUrl}/rest/v1/app_feedback?select=id,user_id,route,body&order=created_at.asc`, {
+    headers: { apikey: publishableKey, Authorization: `Bearer ${token}` },
+  });
+  expect(response.ok()).toBe(true);
+  return await response.json() as { id: string; user_id: string | null; route: string | null; body: string }[];
+}
+
+export function userId(token: string): string {
+  const { sub } = JSON.parse(Buffer.from(token.split('.')[1]!, 'base64url').toString('utf8')) as { sub: string };
+  return sub;
+}
+
+export async function seedFeedbackAdmin(request: APIRequestContext) {
+  const admin = await user(request, 'fb-admin');
+  const id = userId(admin.token);
+  expect(id).toMatch(/^[0-9a-f-]{36}$/);
+  execFileSync('docker', ['exec', 'supabase_db_gym-plan', 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1',
+    '-c', `insert into public.feedback_admins (user_id) values ('${id}')`]);
+  return admin;
 }
 
 export async function foreground(page: Page) {

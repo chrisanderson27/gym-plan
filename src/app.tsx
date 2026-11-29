@@ -1,12 +1,15 @@
 import { useEffect } from 'preact/hooks';
+import { appFeedbackStorage, canSendAppFeedback, flushQueue } from './data/appFeedback';
 import { db } from './data/db';
 import { useLiveQuery } from './data/live';
 import { ensureDefaultSettings, getSettings } from './data/settings';
-import { isCloudConfigured } from './sync/client';
+import { isCloudConfigured, supabase } from './sync/client';
 import { SignInScreen } from './ui/auth/SignInScreen';
 import { useAuth } from './ui/auth/useAuth';
 import { BlockBuilder } from './ui/blocks/BlockBuilder';
 import { BlocksScreen } from './ui/blocks/BlocksScreen';
+import { AppFeedbackButton } from './ui/feedback/AppFeedbackButton';
+import { appFeedbackState } from './ui/feedback/appFeedbackState';
 import { CardioRoutes } from './ui/cardio/CardioRoutes';
 import { HistoryDetailScreen } from './ui/history/HistoryDetailScreen';
 import { HistoryScreen } from './ui/history/HistoryScreen';
@@ -36,6 +39,18 @@ export function App() {
   const authState = useAuth();
   const gated = !!settings && isCloudConfigured && (authState.recovery || authState.status === 'signed-out' ||
     (route === '/sign-in' && authState.status === 'guest'));
+  useEffect(() => {
+    appFeedbackState.forUser(authState.status === 'signed-in' ? authState.user?.id ?? null : null);
+  }, [authState.status, authState.user?.id]);
+  useEffect(() => {
+    if (!supabase || authState.status !== 'signed-in' || !authState.user) return;
+    const id = authState.user.id;
+    const client = supabase;
+    const run = () => void flushQueue(client, id, appFeedbackStorage());
+    run();
+    addEventListener('online', run);
+    return () => removeEventListener('online', run);
+  }, [authState.status, authState.user?.id]);
   useEffect(() => {
     if (route !== raw) location.replace('#' + route);
   }, [raw, route]);
@@ -101,6 +116,8 @@ export function App() {
       {settings && authState.status !== 'loading' && !gated && showTabs(route) && <TabBar route={route} />}
       <UpdatePrompt />
       <OwnerMismatchSheet />
+      {settings && authState.status !== 'loading' && !gated && canSendAppFeedback(authState) &&
+        <AppFeedbackButton key={authState.user!.id} user={authState.user!} />}
     </>
   );
 }

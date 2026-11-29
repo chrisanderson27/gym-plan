@@ -5,7 +5,19 @@ export type Database = {
   
   "public": {
           Tables: {
-            "body_logs": {
+            "app_feedback": {
+                  Row: {
+                    "app_version": string | null,"body": string,"created_at": string,"email": string | null,"id": string,"kind": string,"prd_ref": string | null,"route": string | null,"status": string,"triage_note": string | null,"triaged_at": string | null,"user_agent": string | null,"user_id": string | null,"viewport": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "app_version"?: string | null,"body": string,"created_at"?: string,"email"?: string | null,"id": string,"kind"?: string,"prd_ref"?: string | null,"route"?: string | null,"status"?: string,"triage_note"?: string | null,"triaged_at"?: string | null,"user_agent"?: string | null,"user_id"?: string | null,"viewport"?: string | null
+                  }
+                  Update: {
+                    "app_version"?: string | null,"body"?: string,"created_at"?: string,"email"?: string | null,"id"?: string,"kind"?: string,"prd_ref"?: string | null,"route"?: string | null,"status"?: string,"triage_note"?: string | null,"triaged_at"?: string | null,"user_agent"?: string | null,"user_id"?: string | null,"viewport"?: string | null
+                  }
+                  Relationships: []
+                },"body_logs": {
                   Row: {
                     "client_updated_at": string,"data": NonNullable<Json>,"deleted_at": string | null,"id": string,"updated_at": string,"user_id": string
                   }
@@ -61,6 +73,18 @@ export type Database = {
                   Relationships: [
                     
                   ]
+                },"feedback_admins": {
+                  Row: {
+                    "user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "user_id": string
+                  }
+                  Update: {
+                    "user_id"?: string
+                  }
+                  Relationships: []
                 },"library_blocks": {
                   Row: {
                     "client_updated_at": string,"data": NonNullable<Json>,"deleted_at": string | null,"id": string,"updated_at": string,"user_id": string
@@ -181,6 +205,9 @@ export type Database = {
           Functions: {
             "delete_my_account":
 { Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"is_feedback_admin":
+{ Args: Record<PropertyKey, never>; Returns: boolean
                            },
 "push_rows":
 { Args: { "p_rows": Json,"p_table": string }; Returns: Json

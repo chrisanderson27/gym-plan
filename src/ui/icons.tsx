@@ -22,6 +22,7 @@ export const LayersIcon = icon(<path d="m12 3 9 5-9 5L3 8zm-9 9 9 5 9-5M3 17l9 5
 export const ListIcon = icon(<path d="M4 6h.01M4 12h.01M4 18h.01M9 6h11M9 12h11M9 18h11" />);
 export const ProgressIcon = icon(<path d="M3 3v18h18M8 16v-4m5 4V8m5 8V4" />);
 export const SettingsIcon = icon(<><path d="M4 6h16M4 12h16M4 18h16M8 3v6m8 0v6m-6 0v6" /></>);
+export const FeedbackIcon = icon(<path d="M4 5h16v11H9l-5 4z" />);
 export const MoreIcon = icon(<><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></>);
 export const ChangeIcon = icon(<path d="M3 7h18M3 17h18M8 4v6m8 4v6" />);
 export const SwapIcon = icon(<path d="M3 8h17m-4-4 4 4-4 4M21 16H4m4-4-4 4 4 4" />);
