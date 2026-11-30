@@ -818,12 +818,6 @@ html:has(.training-screen + .tab-bar) {
 .training-screen > .pref-lead { margin-bottom: 24px; }
 .training-screen .pref-top { position: relative; }
 .today-content { display: grid; gap: 20px; min-width: 0; }
-#app:has(> .app-fb-fab) .today-screen .today-content {
-  /* Today cards change with workout state. Keep the feedback column clear across the stack. */
-  padding-right: max(0px, calc(
-    max(var(--s-2), env(safe-area-inset-right)) + var(--tap-compact) + var(--s-1) - (100vw - 100%) / 2
-  ));
-}
 .training-card {
   min-width: 0; margin: 0; padding: 18px;
   border: 1px solid var(--shell-line); border-radius: 17px; background: var(--shell-bg);

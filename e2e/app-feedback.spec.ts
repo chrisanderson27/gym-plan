@@ -103,7 +103,10 @@ async function expectNoOverlap(page: Page, includeInFlowAtTop = false) {
 async function expectTodayNoOverlap(page: Page, state: string) {
   await expect(page.getByTestId('hero-state')).toHaveAttribute('data-state', state);
   await expect(page.getByTestId('week-card').getByRole('link', { name: 'View weekly progress' })).toBeVisible();
-  await expectNoOverlap(page, true);
+  // Owner decision 2026-11-30: Today's cards keep their full width, so the floating button may sit over
+  // in-flow content at scroll-top. Fixed/sticky controls must never be under it, and the tab screen's
+  // bottom padding must let every control scroll clear of it.
+  await expectNoOverlap(page);
 }
 
 test('app-feedback has no overlap on Today with a recommendation or a workout in progress', async ({ page }) => {
@@ -116,11 +119,6 @@ test('app-feedback has no overlap on Today with a recommendation or a workout in
   await expect(page).toHaveURL(/#\/workout\/session\//);
   await page.goto('./#/');
   await expectTodayNoOverlap(page, 'resume');
-
-  // The week row can move into the FAB's vertical band as the Today layout varies.
-  const weekLink = await page.getByRole('link', { name: 'View weekly progress' }).boundingBox();
-  const feedback = await fab(page).boundingBox();
-  expect(weekLink!.x + weekLink!.width, 'weekly progress right edge').toBeLessThanOrEqual(feedback!.x);
 });
 
 test('app-feedback has no overlap on Today after a completed workout', async ({ page }) => {
